@@ -4,6 +4,7 @@ import { useTheme } from "../contexts/ThemeContext";
 import { Eye, EyeOff } from "lucide-react";
 import axios from "axios";
 import API_BASE_URL from "../config/api";
+import { apiErrorMessage, AUTH_TIMEOUT_MS, SLOW_HINT_MS } from "../utils/apiError";
 import "./Login.css";
 
 const Login = () => {
@@ -11,6 +12,7 @@ const Login = () => {
   const [loginData, setLoginData] = useState({ email: "", password: "" });
   const [loginError, setLoginError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const navigate = useNavigate();
 
@@ -18,12 +20,17 @@ const Login = () => {
     e.preventDefault();
     setLoginError("");
     setLoading(true);
+    const slowTimer = setTimeout(() => setSlow(true), SLOW_HINT_MS);
 
     try {
-      const response = await axios.post(`${API_BASE_URL}/api/auth/signin`, {
-        email: loginData.email,
-        password: loginData.password,
-      });
+      const response = await axios.post(
+        `${API_BASE_URL}/api/auth/signin`,
+        {
+          email: loginData.email,
+          password: loginData.password,
+        },
+        { timeout: AUTH_TIMEOUT_MS }
+      );
 
       if (response.status === 200) {
         // Store token and user data
@@ -32,10 +39,11 @@ const Login = () => {
         navigate("/resumeupload");
       }
     } catch (error) {
-      const errorMsg = error.response?.data?.error || "Invalid email or password.";
-      setLoginError(errorMsg);
+      setLoginError(apiErrorMessage(error, "Invalid email or password."));
       console.error("Login error:", error);
     } finally {
+      clearTimeout(slowTimer);
+      setSlow(false);
       setLoading(false);
     }
   };
@@ -140,6 +148,11 @@ const Login = () => {
             <button type="submit" className="button" disabled={loading}>
               {loading ? "Signing In..." : "Sign In"}
             </button>
+            {loading && slow && (
+              <p style={{ marginTop: "0.75rem", fontSize: "0.875rem", color: isDark ? "rgba(255,255,255,0.7)" : "#86868b" }}>
+                Waking up the server. This can take up to a minute.
+              </p>
+            )}
           </form>
         </div>
         </div>

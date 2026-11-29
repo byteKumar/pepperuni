@@ -1,4 +1,8 @@
 const axios = require("axios");
+const { parseModelOutput, formatForDisplay } = require("../services/scoreParser");
+
+// One retry when the reply can't be used (bad JSON, missing fields, cut off).
+const MAX_ATTEMPTS = 2;
 
 /**
  * Calls the OpenAI API to edit a resume based on a given job description.
@@ -12,7 +16,7 @@ exports.editResume = async (text, jobDescription) => {
     {
       role: "system",
       content:
-        "You are a specialized resume editor focused on tailoring resumes for product management positions with expertise in data-centric SaaS and cloud platforms.",
+        "You are a specialized resume editor focused on tailoring resumes for product management positions with expertise in data-centric SaaS and cloud platforms. Always respond with a single JSON object in the format the user describes.",
     },
     {
       role: "user",
@@ -54,66 +58,101 @@ exports.editResume = async (text, jobDescription) => {
                  - **Ensure Product Management Competency Visibility**: If product management skills and processes (e.g., roadmap planning, stakeholder management) aren’t prominent, suggest ways to highlight them in both the skills and experience sections.
                  - **Resume Format Consistency**: Check for and recommend uniform formatting throughout.
   
-          7. **Scoring Criteria: Assign a total score out of 100, considering the following weighted criteria**:
-              - Relevance to Job Roles (30%): Evaluate whether the skills and experience listed are pertinent to a product management role.
-              - Use of Keywords (25%): Assess whether the resume includes product management critical keywords like "agile development," "data governance," "cloud platforms," and "product lifecycle management."
-              - Formatting & Presentation (20%): Judge the visual appeal and structural organization of the resume.
-              - Quantifiable Achievements (15%): Score based on how effectively the resume demonstrates impact using metrics or tangible results.
-              - Language & Professional Tone (10%): Evaluate the professionalism and clarity of the text.
-  
-          8. **Scoring and Suggestions Delivery**:
-              - Conclude with a concise summary of the resume's strengths and a prioritized list of next steps for improvement.
-              - Present the total score alongside the analysis for clarity.
-              - This prompt ensures the feedback in the first frame is constructive, thorough, and actionable for the candidate.
-              - Tailor language to effectively convey the candidate’s qualifications for a product management role.
-  
+          7. **Scoring Criteria**: Score the resume on each criterion below, as a whole number from 0 up to the criterion's maximum points:
+              - relevance (max 30): Relevance to Job Roles. Evaluate whether the skills and experience listed are pertinent to a product management role.
+              - keywords (max 25): Use of Keywords. Assess whether the resume includes product management critical keywords like "agile development," "data governance," "cloud platforms," and "product lifecycle management."
+              - formatting (max 20): Formatting & Presentation. Judge the visual appeal and structural organization of the resume.
+              - quantified_achievements (max 15): Quantifiable Achievements. Score based on how effectively the resume demonstrates impact using metrics or tangible results.
+              - language (max 10): Language & Professional Tone. Evaluate the professionalism and clarity of the text.
+
+          8. **Output Format**: Respond with one JSON object and nothing else, using exactly these keys:
+              {
+                "tailored_resume": "the full tailored resume as plain text, one bullet per line",
+                "suggestions": ["a concise summary of the resume's strengths, then a prioritized list of next steps for improvement, one item per string"],
+                "score_breakdown": { "relevance": 0, "keywords": 0, "formatting": 0, "quantified_achievements": 0, "language": 0 }
+              }
+              - Do not include a total score; it is calculated from score_breakdown.
+              - Keep the feedback constructive, thorough, and actionable for the candidate.
+
           Additional Instructions:
              - Ensure the tone remains professional and concise, fitting a mid- to senior-level product management position.
              - Tailor language to effectively convey the candidate’s qualifications for a data-centric product management role.
-          
-          Note - The final score should be referred to as "Total Score".
+
           Only evaluate resumes against job descriptions focused on product management or related product-based roles. If a provided job description is unrelated, I will clearly state that the evaluation applies only to product-related descriptions.
         `,
     },
   ];
 
-  try {
-    const response = await axios.post(
-      "https://api.openai.com/v1/chat/completions",
-      {
-        model: "gpt-4-turbo",
-        messages: messages,
-        max_tokens: 1500,
-        temperature: 0.7,
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-      }
-    );
+  let lastProblem = "";
 
-    return {
-      status: "success",
-      message: "Resume edited successfully.",
-      data: {
-        editedResume: response.data.choices[0].message.content.trim(),
-      },
-    };
-  } catch (error) {
-    console.error(
-      "Error editing resume:",
-      error.response?.data || error.message
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    let response;
+    try {
+      response = await axios.post(
+        "https://api.openai.com/v1/chat/completions",
+        {
+          model: "gpt-4-turbo",
+          messages: messages,
+          // The whole tailored resume is inside the JSON, so leave room for it:
+          // a reply cut off at the limit is not valid JSON.
+          max_tokens: 3000,
+          temperature: 0.7,
+          response_format: { type: "json_object" },
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+    } catch (error) {
+      console.error(
+        "Error editing resume:",
+        error.response?.data || error.message
+      );
+      return {
+        status: "error",
+        message: "Failed to edit resume.",
+        data: {
+          error: error.response?.data || error.message,
+        },
+      };
+    }
+
+    const choice = response.data?.choices?.[0];
+
+    if (choice?.finish_reason === "length") {
+      lastProblem = "Response was cut off before it finished";
+    } else {
+      const parsed = parseModelOutput(choice?.message?.content || "");
+      if (parsed.ok) {
+        return {
+          status: "success",
+          message: "Resume edited successfully.",
+          data: {
+            editedResume: formatForDisplay(parsed.value),
+            score: parsed.value.total,
+            scoreBreakdown: parsed.value.breakdown,
+            suggestions: parsed.value.suggestions,
+          },
+        };
+      }
+      lastProblem = parsed.error;
+    }
+
+    console.warn(
+      `Unusable model response (attempt ${attempt} of ${MAX_ATTEMPTS}): ${lastProblem}`
     );
-    return {
-      status: "error",
-      message: "Failed to edit resume.",
-      data: {
-        error: error.response?.data || error.message,
-      },
-    };
   }
+
+  return {
+    status: "error",
+    message: "The AI response could not be read. Please try again.",
+    data: {
+      error: lastProblem,
+    },
+  };
 };
 
 /**

@@ -47,17 +47,20 @@ const ResumeUpload = () => {
       return;
     }
 
-    const user = JSON.parse(localStorage.getItem("user") || "{}");
     const token = localStorage.getItem("token");
+
+    // The server only tailors resumes for logged-in users
+    if (!token) {
+      alert("Please log in to tailor your resume.");
+      navigate("/login");
+      return;
+    }
 
     const formData = new FormData();
     formData.append("file", file);
     formData.append("job_title", jobTitle);
     formData.append("company", company);
     formData.append("job_description", jobDescription);
-    if (user.id) {
-      formData.append("user_id", user.id);
-    }
 
     setLoading(true);
 
@@ -68,7 +71,7 @@ const ResumeUpload = () => {
         {
           headers: {
             "Content-Type": "multipart/form-data",
-            ...(token && { Authorization: `Bearer ${token}` }),
+            Authorization: `Bearer ${token}`,
           },
         }
       );

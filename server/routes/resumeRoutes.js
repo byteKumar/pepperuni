@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const { mainJob, getUserResumes, deleteResume } = require("../controllers/resumeController.js");
 const authMiddleware = require("../middleware/authMiddleware");
+const requireSelf = require("../middleware/requireSelf");
 
 const router = express.Router();
 
@@ -42,11 +43,12 @@ const upload = multer({
 });
 
 // Define the /api/main_job route
-router.post("/main_job", upload.single("file"), mainJob);
+// Auth runs before multer so an unauthenticated upload is never written to disk.
+router.post("/main_job", authMiddleware, upload.single("file"), mainJob);
 
 // Define the route to get user resumes
 // This route is at /api/resumes/user/:user_id
-router.get("/resumes/user/:user_id", getUserResumes);
+router.get("/resumes/user/:user_id", authMiddleware, requireSelf, getUserResumes);
 
 // Define the route to delete a resume
 // This route is at /api/resumes/delete/:resume_id

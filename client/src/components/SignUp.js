@@ -4,6 +4,7 @@ import { useTheme } from "../contexts/ThemeContext";
 import { Eye, EyeOff } from "lucide-react";
 import axios from "axios";
 import API_BASE_URL from "../config/api";
+import { apiErrorMessage, AUTH_TIMEOUT_MS, SLOW_HINT_MS } from "../utils/apiError";
 import "./Login.css";
 
 const SignUp = () => {
@@ -17,6 +18,7 @@ const SignUp = () => {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [slow, setSlow] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const navigate = useNavigate();
@@ -40,22 +42,28 @@ const SignUp = () => {
     if (!validateForm()) return;
 
     setLoading(true);
+    const slowTimer = setTimeout(() => setSlow(true), SLOW_HINT_MS);
     try {
-      const response = await axios.post(`${API_BASE_URL}/api/auth/signup`, {
-        studentName: formData.studentName,
-        email: formData.email,
-        password: formData.password,
-      });
+      const response = await axios.post(
+        `${API_BASE_URL}/api/auth/signup`,
+        {
+          studentName: formData.studentName,
+          email: formData.email,
+          password: formData.password,
+        },
+        { timeout: AUTH_TIMEOUT_MS }
+      );
 
       if (response.status === 201) {
         alert("Account successfully created! Please login.");
         navigate("/login");
       }
     } catch (error) {
-      const errorMsg = error.response?.data?.error || "An error occurred. Please try again.";
-      setErrorMessage(errorMsg);
+      setErrorMessage(apiErrorMessage(error, "An error occurred. Please try again."));
       console.error("Signup error:", error);
     } finally {
+      clearTimeout(slowTimer);
+      setSlow(false);
       setLoading(false);
     }
   };
@@ -231,6 +239,11 @@ const SignUp = () => {
             <button type="submit" className="button" disabled={loading}>
               {loading ? "Creating Account..." : "Sign Up"}
             </button>
+            {loading && slow && (
+              <p style={{ marginTop: "0.75rem", fontSize: "0.875rem", color: isDark ? "rgba(255,255,255,0.7)" : "#86868b" }}>
+                Waking up the server. This can take up to a minute.
+              </p>
+            )}
           </form>
         </div>
         </div>

@@ -14,7 +14,9 @@ exports.mainJob = async (req, res) => {
       });
     }
 
-    const { job_title, company, job_description, user_id } = req.body;
+    const { job_title, company, job_description } = req.body;
+    // Use the user from the verified token, never a user_id sent in the form
+    const user_id = String(req.user.id);
     const filePath = req.file.path;
 
     if (!job_description) {
@@ -49,68 +51,39 @@ exports.mainJob = async (req, res) => {
       return res.status(500).json(editResult);
     }
 
-    // Extract score from the edited resume (if available)
-    let score = "N/A";
-    const editedResumeText = editResult.data.editedResume || "";
-    
-    // Try multiple patterns to extract score
-    const scorePatterns = [
-      /Total Score[:\s]*(\d+)/i,
-      /Score[:\s]*(\d+)\s*\/\s*100/i,
-      /Score[:\s]*(\d+)/i,
-      /(\d+)\s*\/\s*100/i,
-      /Score:\s*(\d+)/i,
-      /Total Score:\s*(\d+)/i,
-    ];
-    
-    for (const pattern of scorePatterns) {
-      const match = editedResumeText.match(pattern);
-      if (match && match[1]) {
-        const extractedScore = parseInt(match[1]);
-        if (extractedScore >= 0 && extractedScore <= 100) {
-          score = extractedScore.toString();
-          console.log(`Score extracted: ${score} using pattern: ${pattern}`);
-          break;
-        }
-      }
-    }
-    
-    if (score === "N/A") {
-      console.log("Warning: Could not extract score from AI response");
-    }
+    // editResume validates the model's JSON and adds up the rubric, so the score is always 0-100
+    const score = String(editResult.data.score);
 
-    // Save resume to database if user_id is provided
-    if (user_id) {
-      try {
-        const resume = new Resume({
-          user_id,
-          filename: req.file.originalname || req.file.filename,
-          job_title: job_title || "Untitled",
-          company: company || "",
-          job_description: job_description || "",
-          original_resume: resumeText, // Store original extracted text
-          resume: editResult.data.editedResume, // Store edited/tailored resume
-          score: score,
-          created_date: moment().format("YYYY-MM-DD HH:mm:ss"),
-        });
-        await resume.save();
-        
-        // Keep only the last 5 resumes for this user
-        const userResumes = await Resume.find({ user_id })
-          .sort({ created_date: -1 })
-          .exec();
-        
-        if (userResumes.length > 5) {
-          // Delete resumes beyond the 5 most recent
-          const resumesToDelete = userResumes.slice(5);
-          const idsToDelete = resumesToDelete.map(r => r._id);
-          await Resume.deleteMany({ _id: { $in: idsToDelete } });
-          console.log(`Deleted ${resumesToDelete.length} old resume(s) for user ${user_id}`);
-        }
-      } catch (dbError) {
-        console.error("Error saving resume to database:", dbError);
-        // Continue even if database save fails
+    // Save resume to database
+    try {
+      const resume = new Resume({
+        user_id,
+        filename: req.file.originalname || req.file.filename,
+        job_title: job_title || "Untitled",
+        company: company || "",
+        job_description: job_description || "",
+        original_resume: resumeText, // Store original extracted text
+        resume: editResult.data.editedResume, // Store edited/tailored resume
+        score: score,
+        created_date: moment().format("YYYY-MM-DD HH:mm:ss"),
+      });
+      await resume.save();
+      
+      // Keep only the last 5 resumes for this user
+      const userResumes = await Resume.find({ user_id })
+        .sort({ created_date: -1 })
+        .exec();
+      
+      if (userResumes.length > 5) {
+        // Delete resumes beyond the 5 most recent
+        const resumesToDelete = userResumes.slice(5);
+        const idsToDelete = resumesToDelete.map(r => r._id);
+        await Resume.deleteMany({ _id: { $in: idsToDelete } });
+        console.log(`Deleted ${resumesToDelete.length} old resume(s) for user ${user_id}`);
       }
+    } catch (dbError) {
+      console.error("Error saving resume to database:", dbError);
+      // Continue even if database save fails
     }
 
     return res.status(200).json({

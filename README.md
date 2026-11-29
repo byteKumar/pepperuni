@@ -462,6 +462,14 @@ Content-Type: application/json
 }
 ```
 
+### Health and Database Outages
+
+```http
+GET /api/health
+```
+
+Always answers, and reports the database state: `{"status": "ok", "database": "connected"}` (or `"disconnected"`, `"connecting"`). The server starts even when MongoDB is unreachable and keeps retrying the connection every 30 seconds. Until it connects, every other `/api` route answers `503` at once with a readable message, so the sign-in page shows "can't reach its database" instead of hanging.
+
 ### Resume Endpoints
 
 #### Upload Resume
@@ -475,8 +483,9 @@ Form Data:
 - job_title: "Software Engineer"
 - company: "Tech Corp"
 - job_description: "Job description text..."
-- user_id: "user_id"
 ```
+
+The resume is saved for the user in the token. The model must reply in JSON with a score for each rubric criterion (relevance 30, keywords 25, formatting 20, quantified achievements 15, language 10); the server checks each value, adds them up, and retries once if the reply can't be used.
 
 **Response:**
 ```json
@@ -496,6 +505,8 @@ Form Data:
 GET /api/resumes/user/:user_id
 Authorization: Bearer {token}
 ```
+
+Returns 403 unless `:user_id` is the user in the token. The profile endpoints below work the same way.
 
 **Response:**
 ```json
@@ -554,7 +565,7 @@ Authorization: Bearer {token}
 
 #### Change Password
 ```http
-PUT /api/profile/:user_id/password
+POST /api/profile/:user_id/change-password
 Content-Type: application/json
 Authorization: Bearer {token}
 
@@ -639,6 +650,8 @@ OPENAI_API_KEY=your_openai_api_key
 CORS_ORIGIN=https://your-frontend-domain.com
 ```
 
+`CORS_ORIGIN` takes a comma-separated list. Browsers on any other origin are refused, so set it to the deployed frontend URL.
+
 ---
 
 ## 💻 Development
@@ -667,10 +680,14 @@ npm start  # Runs on http://localhost:3000
 
 ### Testing
 
-Currently, the project uses manual testing. Future improvements could include:
-- Unit tests with Jest
-- Integration tests with Supertest
-- E2E tests with Cypress
+The server has tests built on Node's own test runner (no extra packages, no database or OpenAI key needed):
+
+```bash
+cd server
+npm test
+```
+
+They cover score parsing and validation, the CORS allow-list, the retry behavior of the OpenAI call (with a stubbed response), and the login and same-user checks on protected routes. The React client is still tested by hand.
 
 ---
 
