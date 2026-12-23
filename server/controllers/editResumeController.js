@@ -37,15 +37,15 @@ exports.editResume = async (text, jobDescription) => {
           2. **Edit and Align Experience with Job Description**:
              - Modify each bullet point in the experience section to align with the job description.
              - Integrate specific keywords related to product management roles naturally into relevant bullet points, reflecting alignment with the job’s required skills.
-             - Reformat each bullet to emphasize impact, e.g., "Achieved [X]% improvement in [metric] by implementing [Y] technique."
+             - Reword each bullet to emphasize impact, leading with the result when the resume states one.
   
           3. **Optimize the Skills Section**:
              - Highlight essential skills from the job description and certifications (if any) required for the product-based role.
-             - Add specific cloud and programming tools from the job description where applicable to emphasize technical alignment.
+             - Move the tools the resume already lists that the job description asks for to the front. Do not add a tool or skill the resume does not mention; list it under suggestions as a gap.
   
           4. **Quantify Achievements**:
-             - Ensure each bullet has a quantifiable metric (e.g., percentage improvements, user engagement) where applicable.
-             - If quantifiable results aren’t provided, estimate logically based on standard industry outcomes for similar roles.
+             - Keep every number the resume already gives, unchanged, and place it where it is easy to see.
+             - Never estimate or invent a number. If a bullet has no metric, leave it without one and add a suggestion asking the candidate to supply the real figure.
   
           5. **Use Impact-Oriented Action Verbs**:
              - Begin each bullet point with a strong action verb that communicates initiative, leadership, and results. Examples: Spearheaded, Optimized, Integrated, Enhanced.
@@ -73,6 +73,10 @@ exports.editResume = async (text, jobDescription) => {
               }
               - Do not include a total score; it is calculated from score_breakdown.
               - Keep the feedback constructive, thorough, and actionable for the candidate.
+
+          Truthfulness (this overrides every step above):
+             - The tailored resume may only contain facts that are in the resume above. Do not add, change or guess any number, skill, tool, certification, job title, employer, date or achievement.
+             - You may reword, reorder and shorten what is there. Anything the job description asks for that the resume lacks goes in suggestions, never in tailored_resume.
 
           Additional Instructions:
              - Ensure the tone remains professional and concise, fitting a mid- to senior-level product management position.
